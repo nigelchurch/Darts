@@ -1,0 +1,204 @@
+"""Drive the app in Edge.  python tools/browser.py --check   (--icons redraws the icons)"""
+import functools, http.server, pathlib, re, shutil, sys, tempfile, threading
+from playwright.sync_api import sync_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SHOTS = ROOT / "tools" / "shots"
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,
+                      ".webmanifest": "application/manifest+json", ".js": "text/javascript"}
+
+    def log_message(self, *args):
+        pass
+
+
+def icons(pw):
+    browser = pw.chromium.launch(channel="msedge")
+    page = browser.new_page()
+    board = (ROOT / "app.js").read_text(encoding="utf-8")
+    start, end = board.index("function point"), board.index("/* ---------- Game screen")
+    order = board[board.index("const ORDER"):].split("\n")[0]
+    for size in (192, 512):
+        page.set_viewport_size({"width": size, "height": size})
+        page.set_content(f"<body style='margin:0;background:#10151c'><div id='board' style='width:{size}px;height:{size}px;"
+                         "padding:6%;box-sizing:border-box'></div></body>")
+        page.add_script_tag(content=f"{order}\nconst $ = id => document.getElementById(id);\n{board[start:end]}\ndrawBoard(20);")
+        page.screenshot(path=str(ROOT / "icons" / f"icon-{size}.png"))
+    browser.close()
+
+
+def check(pw):
+    SHOTS.mkdir(exist_ok=True)
+    build = int(re.search(r"const VERSION = (\d+);", (ROOT / "sw.js").read_text(encoding="utf-8")).group(1))
+    site = pathlib.Path(tempfile.mkdtemp()) / "site"
+    shutil.copytree(ROOT, site, ignore=shutil.ignore_patterns("tools", ".vscode", ".git"))
+    handler = functools.partial(Quiet, directory=str(site))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}/"
+    problems, failed = [], []
+
+    def expect(ok, what):
+        print(("PASS " if ok else "FAIL ") + what)
+        if not ok:
+            failed.append(what)
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+        ctx = pw.chromium.launch_persistent_context(profile, channel="msedge", viewport={"width": 841, "height": 673},
+                                                    has_touch=True)
+        page = ctx.pages[0]
+        page.on("console", lambda m: m.type in ("error", "warning") and problems.append(m.text))
+        page.on("pageerror", lambda e: problems.append(str(e)))
+        cdp = ctx.new_cdp_session(page)
+        cdp.on("Log.entryAdded", lambda e: e["entry"]["level"] in ("error", "warning") and problems.append(e["entry"]["text"]))
+        cdp.on("Audits.issueAdded", lambda e: problems.append(e["issue"]["code"]))
+        cdp.send("Log.enable")
+        cdp.send("Audits.enable")
+        # Keep the throwing order as typed, and note what would be spoken.
+        page.add_init_script("window.realRandom = Math.random; Math.random = () => 0.999999; window.said = [];"
+                             "speechSynthesis.speak = u => said.push(u.text); window.confirm = () => true;")
+        page.goto(url)
+        page.evaluate("navigator.serviceWorker.ready.then(() => 1)")
+
+        names = lambda: [i.input_value() for i in page.locator("#rows input:not([type=checkbox])").all()]
+        ends = lambda: [s.input_value() for s in page.locator("#rows select").all()]
+        expect(names() == ["Nigel", "Jop"] and ends() == ["20", "10"], "defaults: 2 players, Nigel 20, Jop 10")
+        expect(all(b.is_checked() for b in page.locator("#rows [type=checkbox]").all()), "Bull ticked by default")
+        page.click("#count button[value='3']")
+        expect(names()[2] == "Guest" and ends()[2] == "20", "3rd player: Guest 20")
+        page.screenshot(path=str(SHOTS / "setup.png"))
+        page.click("#count button[value='2']")
+        page.click("text=Start game")
+
+        number = lambda: page.inner_text("#number")
+        page.click("#hit")
+        page.click("#hit")
+        expect(number() == "3", "HIT adds one")
+        page.click("#undo")
+        expect(number() == "2", "Undo takes it back")
+        for w, h, name in ((841, 673, "fold5-open"), (841, 600, "fold5-open-browser"), (673, 841, "fold5-upright"),
+                           (750, 832, "fold7-inner"), (960, 411, "phone-wide"), (344, 882, "fold5-cover")):
+            page.set_viewport_size({"width": w, "height": h})
+            page.screenshot(path=str(SHOTS / f"game-{name}.png"))
+            fits = page.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('#game button')]"
+                                 ".every(b => { const r = b.getBoundingClientRect(); return r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })")
+            expect(fits, f"buttons on screen at {w}x{h}")
+        page.set_viewport_size({"width": 841, "height": 673})
+
+        page.click("#next")
+        expect(page.inner_text("#name") == "Jop" and number() == "1", "Next player goes to Jop")
+        for _ in range(10):
+            page.click("#hit")
+        expect(number() == "BULL", "Jop is on the bull after 10")
+        page.screenshot(path=str(SHOTS / "game-bull.png"))
+        page.reload()
+        expect(number() == "BULL", "game survives a reload")
+        page.evaluate("Math.random = realRandom")
+        page.click("#hit")
+        expect(page.is_visible("#win") and "Jop wins" in page.inner_text("#winner"), "bull hit wins; 2 players, game over")
+        expect(page.locator("#places li").all_inner_texts() == ["Jop", "Nigel"], "placings listed")
+        expect(page.evaluate("said.at(-1)") == "Jop wins!", "winner spoken")
+        page.wait_for_timeout(1500)
+        painted = ("(() => { const c = document.querySelector('#party'), blank = document.createElement('canvas');"
+                   " blank.width = c.width; blank.height = c.height; return c.toDataURL() !== blank.toDataURL(); })()")
+        expect(page.evaluate(painted), "party scene plays when someone finishes")
+        page.screenshot(path=str(SHOTS / "win.png"))
+        page.evaluate("Math.random = () => 0.999999")
+        page.click("#unwin")
+        expect(not page.is_visible("#win") and number() == "BULL", "winning hit can be undone")
+        results = lambda: page.evaluate("JSON.parse(localStorage.getItem('darts-clock-v1')).results")
+        expect(results() == [], "undone win is not in the history")
+        expect(not page.evaluate(painted), "party stops on undo")
+
+        # three players: play on for second place
+        page.click("#menu")
+        page.click("#count button[value='3']")
+        page.locator("#rows select").nth(0).select_option("1")
+        page.click("text=Start game")
+        page.click("#hit")
+        expect(page.evaluate("said.at(-1)") == "Now on the bull", "new number spoken")
+        page.click("#hit")
+        expect(page.is_visible("#on") and not page.is_visible("#again"), "winner of 3: play on offered")
+        page.screenshot(path=str(SHOTS / "play-on.png"))
+        page.click("#on")
+        expect(page.inner_text("#name") == "Jop" and page.evaluate("said.at(-1)") == "Jop, you're on 1", "play on, turn spoken")
+        page.click("#next")
+        page.click("#next")
+        expect(page.inner_text("#name") == "Jop", "finished player is skipped")
+        for _ in range(11):
+            page.click("#hit")
+        expect(page.locator("#places li").all_inner_texts() == ["Nigel", "Jop", "Guest"], "second place ends the game")
+        page.click("#change")
+        page.click("#past")
+        expect("1 won of 1" in page.inner_text("#tally") and "2nd Jop" in page.inner_text("#games"), "history and tally")
+        page.screenshot(path=str(SHOTS / "history.png"))
+        page.click("#games button")
+        expect(results() == [], "a game can be deleted")
+        page.click("#back")
+        page.click("#count button[value='2']")
+        page.locator("#rows select").nth(0).select_option("2")
+        page.locator("#rows [type=checkbox]").nth(0).uncheck()
+        page.click("text=Start game")
+        page.click("#hit")
+        page.click("#hit")
+        expect("Nigel wins" in page.inner_text("#winner"), "without Bull, the last number wins")
+        page.click("#change")
+        page.locator("#rows select").nth(0).select_option("20")
+        page.locator("#rows [type=checkbox]").nth(0).check()
+        page.locator("#rows select").nth(0).select_option("20")
+        page.evaluate("Math.random = () => 0")
+        page.click("text=Start game")
+        expect(page.inner_text("#name") == "Jop", "throwing order is shuffled")
+        page.click("#voice")
+        page.evaluate("said.length = 0")
+        page.click("#hit")
+        expect(page.evaluate("said.length") == 0, "voice can be turned off")
+        for _ in range(10):
+            if number() != "BULL":
+                page.click("#hit")
+
+        cached = page.evaluate("caches.open('darts-%d').then(c => c.keys()).then(k => k.map(r => new URL(r.url).pathname))" % build)
+        wanted = ["/", "/index.html", "/style.css", "/app.js", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/nova.png"]
+        expect(all(f in cached for f in wanted), "all app files cached")
+        page.reload()
+        if page.is_visible("#menu"):
+            page.click("#menu")
+        page.click("#burger")
+        page.wait_for_function("document.querySelector('#build').textContent === '%d'" % build)
+        page.screenshot(path=str(SHOTS / "burger.png"))
+        page.click("#update")
+        page.wait_for_selector("text=You have the latest build.")
+        expect(True, f"menu shows build {build}, update says it is the latest")
+        for name, old, new in (("sw.js", f"const VERSION = {build};", f"const VERSION = {build + 1};"),
+                               ("index.html", "<h1>Around the Clock</h1>", "<h1>Around the Clock!</h1>")):
+            f = site / name
+            f.write_text(f.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+        with page.expect_navigation():
+            page.click("#update")
+        if page.is_visible("#menu"):
+            page.click("#menu")
+        page.click("#burger")
+        page.wait_for_function("document.querySelector('#build').textContent === '%d'" % (build + 1))
+        expect(page.inner_text("h1") == "Around the Clock!", f"Update button brings in build {build + 1}")
+        if page.is_visible("#resume"):
+            page.click("#resume")
+        errors = cdp.send("Page.getInstallabilityErrors")["installabilityErrors"]
+        expect(not errors, f"installable {errors or ''}")
+        expect(not problems, f"no console errors, warnings or issues {problems or ''}")
+        ctx.set_offline(True)
+        server.shutdown()
+        server.server_close()
+        page.reload()
+        expect(number() == "BULL", "works offline")
+        ctx.close()
+    print(f"{len(failed)} failed")
+    return 1 if failed else 0
+
+
+with sync_playwright() as p:
+    if "--icons" in sys.argv:
+        icons(p)
+    if "--check" in sys.argv:
+        sys.exit(check(p))

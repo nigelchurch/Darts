@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10151c">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Around the Clock</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="setup" hidden>
+    <div class="top">
+      <h1>Around the Clock</h1>
+      <button type="button" id="burger" class="btn quiet" aria-label="Menu" aria-expanded="false">&#9776;</button>
+      <div id="drawer" hidden>
+        <img src="icons/nova.png" alt="Nova Embedded Solutions" width="140" height="140">
+        <p>Build <b id="build"></b></p>
+        <button type="button" id="update" class="btn next">Update</button>
+        <p id="status" role="status"></p>
+      </div>
+    </div>
+    <div class="count" id="count" role="group" aria-label="Number of players">
+      <span>Players</span>
+    </div>
+    <form id="form">
+      <div id="rows"></div>
+      <div class="setup-actions">
+        <button type="button" id="past" class="btn quiet">History</button>
+        <button type="button" id="resume" class="btn quiet" hidden>Back to game</button>
+        <button type="submit" class="btn go">Start game</button>
+      </div>
+    </form>
+  </main>
+
+  <main id="history" hidden>
+    <h1>History</h1>
+    <div id="tally"></div>
+    <ul id="games"></ul>
+    <button type="button" id="back" class="btn next">Back</button>
+  </main>
+
+  <main id="game" hidden>
+    <header>
+      <div id="players"></div>
+      <button type="button" id="voice" class="btn quiet"></button>
+      <button type="button" id="menu" class="btn quiet">New game</button>
+    </header>
+    <section class="target">
+      <div id="name"></div>
+      <div id="number" aria-live="polite"></div>
+      <div id="info"></div>
+    </section>
+    <div id="board"></div>
+    <footer>
+      <button type="button" id="undo" class="btn quiet">Undo</button>
+      <button type="button" id="hit" class="btn go"></button>
+      <button type="button" id="next" class="btn next"></button>
+    </footer>
+  </main>
+
+  <dialog id="win">
+    <canvas id="party" aria-hidden="true"></canvas>
+    <h2 id="winner"></h2>
+    <ol id="places"></ol>
+    <button type="button" id="on" class="btn go">Play on</button>
+    <button type="button" id="again" class="btn go">Play again</button>
+    <button type="button" id="change" class="btn next">Change players</button>
+    <button type="button" id="unwin" class="btn quiet">Undo last hit</button>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
