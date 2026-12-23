@@ -180,7 +180,7 @@ def check(pw):
                 page.click("#hit")
 
         cached = page.evaluate("caches.open('darts-%d').then(c => c.keys()).then(k => k.map(r => new URL(r.url).pathname))" % build)
-        wanted = ["/", "/index.html", "/style.css", "/app.js", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/nova.png"]
+        wanted = ["/", "/index.html", "/style.css", "/app.js", "/sync.js", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/nova.png"]
         expect(all(f in cached for f in wanted), "all app files cached")
         page.reload()
         if page.is_visible("#menu"):

@@ -17,7 +17,10 @@ let game = saved.game?.places ? saved.game : null; // { id, players: [{name, end
 let results = saved.results || []; // finished games: { id, order: [names, 1st first] }
 let voice = saved.voice ?? true;
 
-const save = () => localStorage.setItem(KEY, JSON.stringify({ setup, game, results, voice }));
+function save() {
+  localStorage.setItem(KEY, JSON.stringify({ setup, game, results, voice }));
+  if (typeof share === 'function') share(); // to linked phones (sync.js)
+}
 const isBull = p => p.at > p.end; // only reachable when they finish on the bull
 const label = p => (isBull(p) ? 'BULL' : String(p.at));
 const isOver = () => game.places.length === game.players.length;

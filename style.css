@@ -35,7 +35,21 @@ h1 { font-size: 34px; text-align: center; margin: 6px 0 16px; }
 #drawer img { display: block; margin: 0 auto 8px; }
 #drawer p { margin: 8px 0; font-size: 20px; }
 #drawer .btn { width: 100%; }
+#drawer img { max-width: 100%; }
 #status:empty { display: none; }
+#drawer { max-height: calc(100dvh - 90px); overflow: auto; }
+#drawer hr { border: 0; border-top: 2px solid #3a4759; margin: 14px 0; }
+#drawer .btn + input, #drawer input + .btn { margin-top: 8px; }
+#entry {
+  width: 100%; height: 56px; border-radius: 12px; border: 2px solid #3a4759; background: #10151c; color: #fff;
+  font: inherit; font-size: 20px; text-align: center; text-transform: uppercase;
+}
+#entry::placeholder { text-transform: none; }
+#code { font-size: 34px; letter-spacing: 4px; color: #ffc933; user-select: text; }
+#dot { position: fixed; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; z-index: 3; }
+#dot.on { background: #35c46a; }
+#dot.busy { background: #ffc933; }
+#dot.off { background: #ff3b30; }
 .count { display: flex; gap: 10px; align-items: center; justify-content: center; margin-bottom: 16px; font-size: 20px; }
 .count button { width: 64px; }
 .count button[aria-pressed="true"] { background: #ffc933; color: #111; }

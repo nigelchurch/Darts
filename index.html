@@ -19,6 +19,17 @@
         <img src="icons/nova.png" alt="Nova Embedded Solutions" width="140" height="140">
         <p>Build <b id="build"></b></p>
         <button type="button" id="update" class="btn next">Update</button>
+        <hr>
+        <div id="unlinked">
+          <button type="button" id="newcode" class="btn quiet">Link phones</button>
+          <input id="entry" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="or type a code" aria-label="Code from the other phone">
+          <button type="button" id="join" class="btn quiet">Join</button>
+        </div>
+        <div id="linked" hidden>
+          <p><b id="code"></b></p>
+          <p id="linkstate"></p>
+          <button type="button" id="unlink" class="btn quiet">Unlink</button>
+        </div>
         <p id="status" role="status"></p>
       </div>
     </div>
@@ -71,6 +82,9 @@
     <button type="button" id="unwin" class="btn quiet">Undo last hit</button>
   </dialog>
 
+  <div id="dot" role="status"></div>
+
   <script src="app.js"></script>
+  <script src="sync.js"></script>
 </body>
 </html>
