@@ -392,6 +392,11 @@ async function update() {
 }
 $('update').onclick = update;
 
+/* ---------- No pinch zoom ---------- */
+// Android obeys the page settings; iPads and iPhones ignore them and need these.
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+
 /* ---------- Keep the screen on, work offline ---------- */
 let lock = null;
 async function keepAwake() {

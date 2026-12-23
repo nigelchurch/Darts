@@ -105,6 +105,30 @@ def no_scrolling(pw):
         shot("win")
         expect(not found, f"no scrolling, {name} {w}x{h} {found or ''}")
         ctx.close()
+    # Pinch to zoom: must do nothing here, but must work on a plain page (or the test proves nothing)
+    def pinch(address):
+        ctx = browser.new_context(viewport={"width": 841, "height": 673}, has_touch=True, is_mobile=True, service_workers="block")
+        page = ctx.new_page()
+        page.goto(address)
+        scales = []
+        for start in (None, "text=Start game"):
+            if start and page.locator(start).count():
+                page.click(start)
+            cdp = ctx.new_cdp_session(page)
+            fingers = lambda d: [{"x": 400 - d, "y": 300, "id": 0}, {"x": 400 + d, "y": 300, "id": 1}]
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": fingers(40)})
+            for d in range(50, 200, 10):
+                cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": fingers(d)})
+                page.wait_for_timeout(16)
+            cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            page.wait_for_timeout(300)
+            scales.append(round(page.evaluate("visualViewport.scale"), 2))
+        ctx.close()
+        return scales
+
+    plain = pinch("data:text/html,<meta name=viewport content='width=device-width'><p>plain")
+    ours = pinch(url)
+    expect(plain[0] > 1 and ours == [1, 1], f"no pinch zoom, start page or game {ours} (plain page {plain[0]})")
     browser.close()
     server.shutdown()
     print(f"{len(failed)} failed")
