@@ -16,6 +16,45 @@ const shared = () => canon({ setup, game, results });
 let lastShared = shared();
 let socket = null, joined = false, saving = false, failed = false, beat = 0, retry = 0, ref = 0;
 
+/* ---------- Speak on the thrower's own phone ---------- */
+const OWNER_KEY = 'darts-clock-owner';
+const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+const isGuest = name => /^guest/i.test(name.trim());
+let owner = localStorage.getItem(OWNER_KEY) || ''; // the player whose phone this is
+let waiting = null; // { id, timer }: asked another phone to speak, no answer yet
+
+// True if this has been passed to the thrower's phone. If no phone answers, this one speaks after all.
+function sayElsewhere(text, who) {
+  clearTimeout(waiting?.timer);
+  waiting = null;
+  if (!link || !joined || isGuest(who) || same(who, owner)) return false;
+  const id = Math.random().toString(36).slice(2) + Date.now();
+  waiting = { id, timer: setTimeout(() => { waiting = null; speak(text); }, 800) };
+  relay('say', { id, text, who });
+  return true;
+}
+
+function heard({ id, text, who }) {
+  // Browsers only let a page speak once it has been touched; if not, stay quiet and the other phone will do it
+  if (!voice || !owner || !same(who, owner) || navigator.userActivation?.hasBeenActive === false) return;
+  relay('said', { id });
+  speak(text);
+}
+
+function showOwner() {
+  if (document.activeElement === $('owner')) return;
+  const names = setup.players.slice(0, setup.count).map(p => p.name.trim()).filter(n => n && !isGuest(n));
+  if (owner && !names.some(n => same(n, owner))) names.push(owner);
+  $('owner').replaceChildren(new Option('Nobody in particular', ''), ...names.map(n => new Option(n, n)));
+  $('owner').value = names.find(n => same(n, owner)) ?? '';
+}
+$('owner').onchange = () => {
+  owner = $('owner').value;
+  localStorage.setItem(OWNER_KEY, owner);
+  $('owner').blur();
+  linkStatus(owner ? `${owner}'s turns will be spoken here.` : '');
+};
+
 const keepLink = () => (link ? localStorage.setItem(LINK_KEY, JSON.stringify(link)) : localStorage.removeItem(LINK_KEY));
 
 function showLink() {
@@ -26,6 +65,7 @@ function showLink() {
   $('linked').hidden = !link;
   $('code').textContent = link?.code ?? '';
   $('linkstate').textContent = $('dot').title;
+  showOwner();
 }
 
 async function rpc(name, body) {
@@ -67,7 +107,7 @@ function share() {
   const base = link.rev;
   link.rev = Math.max(Date.now(), link.rev + 1);
   keepLink();
-  send('broadcast', { type: 'broadcast', event: 'state', payload: { base, rev: link.rev, state: { setup, game, results } } });
+  relay('state', { base, rev: link.rev, state: { setup, game, results } });
   flush();
 }
 
@@ -113,6 +153,8 @@ function send(event, payload, topic = `realtime:darts-${link?.code}`) {
   }
 }
 
+const relay = (event, payload) => send('broadcast', { type: 'broadcast', event, payload });
+
 function disconnect() {
   clearInterval(beat);
   clearTimeout(retry);
@@ -137,7 +179,14 @@ function connect() {
       joined = true;
       pull();
     } else if (m.event === 'broadcast' && link) {
-      const { base, rev, state } = m.payload.payload;
+      const { event, payload } = m.payload;
+      if (event === 'say') return heard(payload);
+      if (event === 'said') {
+        if (payload.id === waiting?.id) { clearTimeout(waiting.timer); waiting = null; }
+        return;
+      }
+      if (event !== 'state') return;
+      const { base, rev, state } = payload;
       if (base === link.rev && link.rev === link.synced) adopt(state, rev); // in step: show it at once
       else pull(); // we missed something: ask what is saved
     }
@@ -162,7 +211,7 @@ $('newcode').onclick = async () => {
   link = { code, rev, synced: rev };
   lastShared = shared();
   keepLink();
-  linkStatus('Type this code into the other phone.');
+  linkStatus('Type this code into the other phone, and choose whose phone this is.');
   connect();
 };
 
@@ -180,7 +229,7 @@ $('join').onclick = async () => {
   results = [...results, ...mine.filter(m => !results.some(r => r.id === m.id))].sort((a, b) => a.id - b.id);
   save();
   $('entry').value = '';
-  linkStatus('Linked.');
+  linkStatus('Linked. Now choose whose phone this is.');
   connect();
 };
 

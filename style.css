@@ -44,6 +44,10 @@ h1 { font-size: 34px; text-align: center; margin: 6px 0 16px; }
   width: 100%; height: 56px; border-radius: 12px; border: 2px solid #3a4759; background: #10151c; color: #fff;
   font: inherit; font-size: 20px; text-align: center; text-transform: uppercase;
 }
+#drawer select {
+  width: 100%; height: 52px; margin: 6px 0 10px; border-radius: 12px; border: 2px solid #3a4759;
+  background: #10151c; color: #fff; font: inherit; font-size: 20px; padding: 0 10px;
+}
 #entry::placeholder { text-transform: none; }
 #code { font-size: 34px; letter-spacing: 4px; color: #ffc933; user-select: text; }
 #dot { position: fixed; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; z-index: 3; }

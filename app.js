@@ -28,7 +28,13 @@ const PLACE = ['1st', '2nd', '3rd', '4th'];
 const spoken = p => (isBull(p) ? 'the bull' : p.at);
 const youreOn = () => `${game.players[game.turn].name}, you're on ${spoken(game.players[game.turn])}`;
 
+// Announce something about the player throwing: on their own phone if it is linked, otherwise here.
 function say(text) {
+  if (typeof sayElsewhere === 'function' && sayElsewhere(text, game.players[game.turn].name)) return;
+  speak(text);
+}
+
+function speak(text) {
   if (!voice || !window.speechSynthesis) return;
   speechSynthesis.cancel(); // quick taps: only the latest is worth hearing
   const u = new SpeechSynthesisUtterance(text);
@@ -294,7 +300,7 @@ $('unwin').onclick = undo;
 $('again').onclick = () => { stopParty(); $('win').close(); newGame(); };
 $('change').onclick = () => { stopParty(); $('win').close(); game.popup = false; save(); showSetup(); };
 $('win').addEventListener('cancel', e => e.preventDefault());
-$('voice').onclick = () => { voice = !voice; if (!voice) window.speechSynthesis?.cancel(); showGame(); say(youreOn()); };
+$('voice').onclick = () => { voice = !voice; if (!voice) window.speechSynthesis?.cancel(); showGame(); speak(youreOn()); };
 
 /* ---------- History ---------- */
 function showHistory() {
@@ -351,6 +357,7 @@ function drawer(open) {
   $('drawer').hidden = !open;
   $('burger').setAttribute('aria-expanded', open);
   $('status').textContent = '';
+  if (open && typeof showOwner === 'function') showOwner(); // names may have been retyped
   if (open) installedBuild().then(n => { $('build').textContent = n ?? '(not installed)'; });
 }
 $('burger').onclick = () => drawer($('drawer').hidden);
