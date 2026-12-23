@@ -128,6 +128,10 @@ with sync_playwright() as pw:
     expect(a.evaluate("sayElsewhere('x', 'Guest')") is False, "Guest: always the tapped phone")
     b.evaluate("connect()")
     until(b, dot, "B awake again")
+    a.click("#menu")
+    a.locator("#rows select").nth(1).select_option("4")
+    a.click("#resume")
+    until(b, on("Jop", "BULL"), "a finish changed mid-game on A shows on B")
 
     b.click("#menu")
     b.click("#burger")

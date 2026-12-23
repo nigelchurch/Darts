@@ -1,5 +1,5 @@
 // Raise VERSION with every change to the app: it is the build number, and it is what makes phones update.
-const VERSION = 6;
+const VERSION = 7;
 const CACHE = `darts-${VERSION}`;
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'sync.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/nova.png'];

@@ -1,4 +1,4 @@
-"""Drive the app in Edge.  python tools/browser.py --check   (--sizes: nothing scrolls on any device; --icons redraws the icons)"""
+"""Drive the app in Edge.  python tools/browser.py --check   (--setup: changes part-way through a game; --sizes: nothing scrolls on any device; --icons redraws the icons)"""
 import functools, http.server, math, pathlib, re, shutil, sys, tempfile, threading
 from playwright.sync_api import sync_playwright
 
@@ -129,6 +129,95 @@ def no_scrolling(pw):
     plain = pinch("data:text/html,<meta name=viewport content='width=device-width'><p>plain")
     ours = pinch(url)
     expect(plain[0] > 1 and ours == [1, 1], f"no pinch zoom, start page or game {ours} (plain page {plain[0]})")
+    browser.close()
+    server.shutdown()
+    print(f"{len(failed)} failed")
+    return 1 if failed else 0
+
+
+def mid_game(pw):
+    """Changing the start page part-way through a game."""
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    failed, problems = [], []
+    browser = pw.chromium.launch(channel="msedge")
+    page = browser.new_context(viewport={"width": 841, "height": 673}, service_workers="block").new_page()
+    page.set_default_timeout(5000)
+    page.on("console", lambda m: m.type in ("error", "warning") and "blocked by Playwright" not in m.text and problems.append(m.text))
+    page.on("pageerror", lambda e: problems.append(str(e)))
+    page.goto(f"http://127.0.0.1:{server.server_port}/")
+
+    def expect(ok, what):
+        print(("PASS " if ok else "FAIL ") + what)
+        if not ok:
+            failed.append(what)
+
+    count = lambda n: page.click(f"#count button[value='{n}']")
+    back = lambda: page.is_visible("#resume")
+    chips = lambda: page.locator(".chip span").all_inner_texts()
+    number = lambda: page.inner_text("#number")
+    finish = lambda row, n: page.locator("#rows select").nth(row).select_option(str(n))
+    hits = lambda n: [page.click("#hit") for _ in range(n)]
+    setup = lambda: page.click("#menu")
+
+    def start(order="0.999999"):  # 0.999999 keeps the order as typed, 0 reverses two players
+        page.evaluate(f"Math.random = () => {order}")
+        page.click("text=Start game")
+
+    # As found: 2 players, undo to the start, 3 players, play, back to 2
+    start()
+    hits(2)
+    page.click("#undo")
+    page.click("#undo")
+    setup()
+    expect(back(), "nothing changed: Back to game offered")
+    count(3)
+    expect(not back(), "2 to 3 players: no Back to game")
+    page.locator("#rows input:not([type=checkbox])").nth(2).fill("Friend")
+    start()
+    expect("Friend" in chips(), "friend is in the new game")
+    hits(3)
+    setup()
+    count(2)
+    expect(not back(), "3 to 2 players: no Back to game")
+    page.reload()
+    expect(page.is_visible("#setup") and not back(), "nor by closing and reopening")
+    count(3)
+    expect(back(), "count put back: the game is still there")
+    page.click("#resume")
+    expect(number() == "4", "  with its scores")
+    setup()
+    count(2)
+
+    # Finishes and names change in the current game, in the right rows although the order is shuffled
+    start("0")
+    expect(chips() == ["Jop", "Nigel"], "Jop throws first")
+    hits(7)
+    setup()
+    finish(1, 15)
+    page.locator("#rows input:not([type=checkbox])").nth(0).fill("Nige")
+    page.click("#resume")
+    expect(chips() == ["Jop", "Nige"] and number() == "8" and "finishes on 15" in page.inner_text("#info"),
+           "new finish and name used; score and order kept")
+    setup()
+    finish(1, 5)
+    page.click("#resume")
+    expect(number() == "BULL", "finish lowered below their number: on the bull")
+    setup()
+    finish(1, 12)
+    page.click("#resume")
+    expect(number() == "8", "raised again: back on their number")
+    setup()
+    finish(1, 5)
+    page.locator("#rows [type=checkbox]").nth(1).uncheck()
+    page.click("#resume")
+    expect(number() == "5", "the same without Bull: on the last number")
+    hits(1)
+    expect(page.inner_text("#winner") == "Jop wins!", "  and the next hit wins")
+    page.click("#unwin")
+    page.click("#undo")
+    expect(number() == "5", "undo never goes past the last number")
+    expect(not problems, f"no console errors or warnings {problems or ''}")
     browser.close()
     server.shutdown()
     print(f"{len(failed)} failed")
@@ -308,5 +397,7 @@ with sync_playwright() as p:
         icons(p)
     if "--sizes" in sys.argv:
         sys.exit(no_scrolling(p))
+    if "--setup" in sys.argv:
+        sys.exit(mid_game(p))
     if "--check" in sys.argv:
         sys.exit(check(p))

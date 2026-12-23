@@ -63,7 +63,7 @@ function showSetup() {
   $('game').hidden = true;
   $('history').hidden = true;
   $('setup').hidden = false;
-  $('resume').hidden = !game || isOver();
+  $('resume').hidden = !game || isOver() || !sameCount();
   for (const b of $('count').querySelectorAll('button')) b.setAttribute('aria-pressed', b.value == setup.count);
   $('rows').replaceChildren(...setup.players.slice(0, setup.count).map((p, i) => {
     const row = document.createElement('div');
@@ -97,9 +97,32 @@ for (let n = 1; n <= 4; n++) {
   $('count').append(b);
 }
 
+// A different number of players needs a new game. Names and finishes can change part-way through.
+const sameCount = () => game.players.length === setup.count;
+const nameIn = slot => setup.players[slot].name.trim() || DEFAULTS[slot].name;
+
+// Without the bull nobody can be past their last number: the next hit there wins.
+function fit(p) {
+  if (p.bull === false && p.at > p.end) p.at = p.end;
+}
+
+function applySetup() {
+  game.players.forEach((p, i) => {
+    // The game is in shuffled order; "slot" is the row on the start page (older games: go by name)
+    const slot = p.slot ?? setup.players.findIndex((_, n) => nameIn(n) === p.name);
+    if (slot < 0) return;
+    p.name = nameIn(slot);
+    if (game.places.includes(i)) return; // already finished: keeps their place
+    p.end = setup.players[slot].end;
+    p.bull = setup.players[slot].bull !== false;
+    fit(p); // with the bull, being past the new finish means they are on it
+  });
+  record(); // a winner may have been renamed
+}
+
 function newGame() {
   const players = setup.players.slice(0, setup.count)
-    .map((p, i) => ({ name: p.name.trim() || DEFAULTS[i].name, end: p.end, bull: p.bull !== false, at: 1 }));
+    .map((p, i) => ({ slot: i, name: nameIn(i), end: p.end, bull: p.bull !== false, at: 1 }));
   for (let i = players.length - 1; i > 0; i--) { // random throwing order
     const j = Math.floor(Math.random() * (i + 1));
     [players[i], players[j]] = [players[j], players[i]];
@@ -290,7 +313,7 @@ function undo() {
   game.turn = last.turn;
   game.places = last.places;
   game.popup = false;
-  game.players.forEach((p, i) => { p.at = last.at[i]; });
+  game.players.forEach((p, i) => { p.at = last.at[i]; fit(p); });
   record();
   showGame();
   say(youreOn());
@@ -340,7 +363,7 @@ $('past').onclick = showHistory;
 $('back').onclick = showSetup;
 
 $('menu').onclick = showSetup; // the game is kept until Start is pressed
-$('resume').onclick = showGame;
+$('resume').onclick = () => { applySetup(); showGame(); };
 $('form').onsubmit = e => { e.preventDefault(); newGame(); };
 
 /* ---------- Menu: build number and update ---------- */
@@ -409,4 +432,4 @@ async function keepAwake() {
 document.addEventListener('visibilitychange', () => { if (!$('game').hidden) keepAwake(); });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 
-if (game && (!isOver() || game.popup)) showGame(); else showSetup();
+if (game && sameCount() && (!isOver() || game.popup)) showGame(); else showSetup();
