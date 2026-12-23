@@ -1,6 +1,6 @@
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
-html, body { height: 100%; }
+html, body { height: 100%; overflow: hidden; } /* only the start page and history scroll, inside themselves */
 body {
   background: #10151c; color: #f4f6f8;
   font-family: system-ui, "Segoe UI", Roboto, sans-serif;
@@ -50,7 +50,7 @@ h1 { font-size: 34px; text-align: center; margin: 6px 0 16px; }
 }
 #entry::placeholder { text-transform: none; }
 #code { font-size: 34px; letter-spacing: 4px; color: #ffc933; user-select: text; }
-#dot { position: fixed; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; z-index: 3; }
+#dot { position: fixed; top: max(3px, env(safe-area-inset-top)); left: max(3px, env(safe-area-inset-left)); width: 12px; height: 12px; border-radius: 50%; z-index: 3; }
 #dot.on { background: #35c46a; }
 #dot.busy { background: #ffc933; }
 #dot.off { background: #ff3b30; }
@@ -135,3 +135,51 @@ dialog::backdrop { background: rgb(0 0 0 / .6); }
 #party { position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; }
 dialog h2 { font-size: 40px; margin-bottom: 20px; overflow-wrap: anywhere; }
 dialog .btn { width: 100%; margin-top: 12px; min-height: 68px; }
+
+/* Short and wide: two players side by side on the start page */
+@media (orientation: landscape) and (max-height: 620px) {
+  #setup { max-width: 920px; }
+  #rows { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
+  .row { grid-template-columns: minmax(0, 1fr) 84px 48px; gap: 8px; }
+}
+
+/* Not much height: the menu goes two columns wide */
+@media (orientation: landscape) and (max-height: 700px) {
+  #drawer {
+    width: 500px; padding: 12px;
+    display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; align-content: start;
+  }
+  #drawer > * { grid-column: 1; }
+  #drawer > div { grid-column: 2; grid-row: 1 / span 5; }
+  #drawer hr { display: none; }
+  #drawer img { width: 76px; height: 76px; margin-bottom: 0; }
+  #drawer p { margin: 4px 0; font-size: 17px; }
+  #drawer #code { font-size: 28px; }
+  #drawer .btn, #drawer select, #entry { min-height: 46px; height: 46px; }
+}
+
+/* A folded phone held sideways */
+@media (orientation: landscape) and (max-height: 480px) {
+  #setup h1 { font-size: 26px; line-height: 48px; margin: 0; padding: 0; text-align: left; }
+  #burger { width: 48px; min-height: 48px; }
+  .count { position: relative; margin: -48px 64px 8px 0; justify-content: flex-end; gap: 8px; }
+  .count button { width: 52px; min-height: 48px; }
+  .row { margin-bottom: 6px; }
+  .row input, .row select { height: 50px; }
+  .setup-actions { margin-top: 8px; }
+  .setup-actions .btn { min-height: 56px; }
+
+  #drawer { top: 52px; max-height: calc(100dvh - 68px); }
+
+  dialog { padding: 16px; width: min(720px, 92vw); }
+  dialog[open] { display: flex; flex-wrap: wrap; gap: 10px; }
+  dialog h2 { flex: 0 0 100%; font-size: 32px; margin: 0; }
+  #places { flex: 0 0 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 28px; margin: 0; }
+  #places:empty { display: none; }
+  dialog .btn { flex: 1; width: auto; margin: 0; min-height: 60px; }
+}
+
+/* Upright phone with the browser's bars showing */
+@media (orientation: portrait) and (max-height: 700px) {
+  #drawer img { width: 90px; height: 90px; }
+}

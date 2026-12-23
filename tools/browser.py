@@ -1,4 +1,4 @@
-"""Drive the app in Edge.  python tools/browser.py --check   (--icons redraws the icons)"""
+"""Drive the app in Edge.  python tools/browser.py --check   (--sizes: nothing scrolls on any device; --icons redraws the icons)"""
 import functools, http.server, math, pathlib, re, shutil, sys, tempfile, threading
 from playwright.sync_api import sync_playwright
 
@@ -47,6 +47,68 @@ def icons(pw):
         page.set_content(f"<body style='margin:0;background:#10151c;width:{size}px;height:{size}px'>{icon_svg()}</body>")
         page.screenshot(path=str(ROOT / "icons" / f"icon-{size}.png"))
     browser.close()
+
+
+OVERFLOW = """() => { const d = document.scrollingElement, out = [];
+  if (d.scrollHeight > innerHeight || d.scrollWidth > innerWidth) out.push('page');
+  for (const e of document.querySelectorAll('main, dialog, #drawer'))
+    if (e.getClientRects().length && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1))
+      out.push(`${e.id} ${e.scrollWidth}x${e.scrollHeight} in ${e.clientWidth}x${e.clientHeight}`);
+  return out.join(', '); }"""
+
+
+def no_scrolling(pw):
+    SHOTS.mkdir(exist_ok=True)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url, failed = f"http://127.0.0.1:{server.server_port}/", []
+    browser = pw.chromium.launch(channel="msedge")
+
+    def expect(ok, what):
+        print(("PASS " if ok else "FAIL ") + what)
+        if not ok:
+            failed.append(what)
+
+    notch = {"left": 47, "right": 47, "bottom": 21, "top": 0}
+    for name, w, h, *insets in (("Fold7 open", 832, 750), ("Fold7 open, bars showing", 832, 640), ("Fold7 folded", 960, 411),
+                       ("Fold7 folded, bars showing", 960, 340), ("Fold5 open", 841, 673),
+                       ("Fold5 open, bars showing", 841, 560), ("Fold5 folded", 882, 344),
+                       ("iPad 8", 1080, 810), ("iPad 8 in Safari", 1080, 720), ("iPad 8 upright", 810, 1080),
+                       ("iPhone 13", 844, 390, notch), ("iPhone 13 in Safari", 844, 340, notch),
+                       ("iPhone 13 upright", 390, 844, {"top": 47, "bottom": 34, "left": 0, "right": 0}),
+                       ("iPhone 13 upright in Safari", 390, 664)):
+        ctx = browser.new_context(viewport={"width": w, "height": h}, has_touch=True, is_mobile=True, service_workers="block")
+        page = ctx.new_page()
+        page.set_default_timeout(5000)
+        if insets:
+            ctx.new_cdp_session(page).send("Emulation.setSafeAreaInsetsOverride", {"insets": insets[0]})
+        page.goto(url)
+        found = []
+        look = lambda what: found.extend([f"{what}: {o}"] if (o := page.evaluate(OVERFLOW)) else [])
+        shot = lambda what: page.screenshot(path=str(SHOTS / f"wide-{w}x{h}-{what}.png"))
+        for n in (2, 3, 4):
+            page.click(f"#count button[value='{n}']")
+            look(f"start page, {n} players")
+        shot("setup")
+        page.click("#burger")
+        look("menu")
+        page.evaluate("$('unlinked').hidden = true; $('linked').hidden = false; $('code').textContent = 'ABC234';"
+                      "$('linkstate').textContent = 'Connected'; $('status').textContent = \"Jop's turns will be spoken here.\"")
+        look("menu, linked")
+        shot("menu")
+        page.evaluate("drawer(false)")
+        page.click("text=Start game")
+        look("game")
+        shot("game")
+        page.evaluate("game.places = [0, 1, 2, 3]; game.popup = true; showGame()")
+        look("winner")
+        shot("win")
+        expect(not found, f"no scrolling, {name} {w}x{h} {found or ''}")
+        ctx.close()
+    browser.close()
+    server.shutdown()
+    print(f"{len(failed)} failed")
+    return 1 if failed else 0
 
 
 def check(pw):
@@ -220,5 +282,7 @@ def check(pw):
 with sync_playwright() as p:
     if "--icons" in sys.argv:
         icons(p)
+    if "--sizes" in sys.argv:
+        sys.exit(no_scrolling(p))
     if "--check" in sys.argv:
         sys.exit(check(p))

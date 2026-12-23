@@ -45,7 +45,7 @@ function showOwner() {
   if (document.activeElement === $('owner')) return;
   const names = setup.players.slice(0, setup.count).map(p => p.name.trim()).filter(n => n && !isGuest(n));
   if (owner && !names.some(n => same(n, owner))) names.push(owner);
-  $('owner').replaceChildren(new Option('Nobody in particular', ''), ...names.map(n => new Option(n, n)));
+  $('owner').replaceChildren(new Option('Not set', ''), ...names.map(n => new Option(n, n)));
   $('owner').value = names.find(n => same(n, owner)) ?? '';
 }
 $('owner').onchange = () => {
