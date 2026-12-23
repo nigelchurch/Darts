@@ -1,5 +1,5 @@
 """Drive the app in Edge.  python tools/browser.py --check   (--icons redraws the icons)"""
-import functools, http.server, pathlib, re, shutil, sys, tempfile, threading
+import functools, http.server, math, pathlib, re, shutil, sys, tempfile, threading
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -14,17 +14,37 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
         pass
 
 
+def icon_svg():
+    """A dartboard in its real colours with a dart in it, inside the circle Android may crop to."""
+    def point(r, deg):
+        a = math.radians(deg - 90)
+        return f"{r * math.cos(a):.2f} {r * math.sin(a):.2f}"
+
+    def wedge(r, deg, fill):
+        return f"<path fill='{fill}' d='M0 0L{point(r, deg - 9)}A{r} {r} 0 0 1 {point(r, deg + 9)}Z'/>"
+
+    s = "<circle r='78' fill='#0b0d10' stroke='#d9dde3' stroke-width='2'/>"
+    for i in range(20):
+        band, single = ("#e0362c", "#17181c") if i % 2 == 0 else ("#1f9d55", "#f1e6c8")
+        # outermost first: double, single, treble, single
+        s += "".join(wedge(r, i * 18, c) for r, c in ((72, band), (61, single), (44, band), (33, single)))
+    s += "<circle r='13' fill='#1f9d55'/><circle r='6' fill='#e0362c'/>"
+    dart = ("<path d='M0 0L17 -2.4V2.4Z' fill='#e8edf2'/>"                       # point
+            "<rect x='16' y='-5.5' width='27' height='11' rx='4' fill='#b9c2cc'/>"  # barrel
+            "<path d='M22 -5.5v11M28 -5.5v11M34 -5.5v11' stroke='#6c7681' stroke-width='2'/>"
+            "<rect x='42' y='-2.5' width='20' height='5' fill='#39414c'/>"            # shaft
+            "<path d='M56 0L70 -19H92L82 0L92 19H70Z' fill='#ffc933' stroke='#10151c' stroke-width='2.5'/>"
+            "<path d='M58 0H82' stroke='#10151c' stroke-width='2.5'/>")               # flight
+    s += f"<g transform='rotate(-45) scale(.82)'><g transform='translate(3 5)' opacity='.45' style='filter:brightness(0)'>{dart}</g>{dart}</g>"
+    return f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='-100 -100 200 200' width='100%' height='100%'>{s}</svg>"
+
+
 def icons(pw):
     browser = pw.chromium.launch(channel="msedge")
     page = browser.new_page()
-    board = (ROOT / "app.js").read_text(encoding="utf-8")
-    start, end = board.index("function point"), board.index("/* ---------- Game screen")
-    order = board[board.index("const ORDER"):].split("\n")[0]
     for size in (192, 512):
         page.set_viewport_size({"width": size, "height": size})
-        page.set_content(f"<body style='margin:0;background:#10151c'><div id='board' style='width:{size}px;height:{size}px;"
-                         "padding:6%;box-sizing:border-box'></div></body>")
-        page.add_script_tag(content=f"{order}\nconst $ = id => document.getElementById(id);\n{board[start:end]}\ndrawBoard(20);")
+        page.set_content(f"<body style='margin:0;background:#10151c;width:{size}px;height:{size}px'>{icon_svg()}</body>")
         page.screenshot(path=str(ROOT / "icons" / f"icon-{size}.png"))
     browser.close()
 
